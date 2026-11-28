@@ -341,3 +341,21 @@
 | `TASK-P22-02` | **Mobile: Cấu hình và đóng gói ứng dụng di động Android Release APK (`app-release.apk`)** | `[@mobile]` | `[TODO]` | **Nghiệp vụ chi tiết:**<br>1. Tối ưu cấu hình build Android (`build.gradle`, ProGuard rules nếu có).<br>2. Cung cấp file đóng gói và hướng dẫn biên dịch `flutter build apk --release`.<br>3. Kiểm tra file `app-release.apk` sẵn sàng cài đặt trực tiếp lên điện thoại Android thật kết nối Backend qua Wi-Fi LAN. |
 | `TASK-P22-03` | **Architect: Soạn thảo kịch bản Demo Nghiệm Thu Đồ Án & Tài Liệu Bàn Giao** | `[@architect]` | `[TODO]` | **Nghiệp vụ chi tiết:**<br>1. Tạo file `docs/05-demo-and-handover-script.md`.<br>2. Hướng dẫn chi tiết cách mở 2 cửa sổ song song (Khách hàng đặt sân trên Mobile $\longleftrightarrow$ Lễ tân duyệt đơn và quét QR trên Web).<br>3. Kịch bản thuyết trình các điểm mạnh công nghệ: Pessimistic Locking chống trùng giờ, WebSocket Socket.io thời gian thực, Quét mã QR Webcam, Sàn ghép kèo 1-chạm Zalo. |
 
+---
+
+## 📊 PHASE 22: THỐNG KÊ SỐ TRẬN KHÁCH HÀNG ĐÃ ĐÁ (WEB & MOBILE APP) (29/11/2026)
+
+> **Mục tiêu dễ hiểu:** Bổ sung khu vực **Thống Kê Trận Đấu Cá Nhân** dành riêng cho Khách hàng trên cả **Web Client (React.js)** và **Mobile App (Flutter)**, giúp khách theo dõi tổng số trận đã đá, tần suất ra sân theo tháng/thời gian, các chỉ số hoạt động nổi bật và lịch sử chi tiết từng trận đã hoàn tất.
+>
+> 💡 **Quy trình triển khai 2 bước (Review First):**
+> - **Bước 1 (Dựng UI Preview trước):** Thiết kế trước khung giao diện/layout màn hình thống kê (dữ liệu mẫu hoặc cấu trúc component hoàn chỉnh) để team duyệt bố cục trước khi nối toàn bộ luồng dữ liệu thật.
+> - **Bước 2 (API & Tích hợp đồng bộ):** Xây dựng API tổng hợp dữ liệu từ bảng đơn đặt sân (`bookings`) và nối dữ liệu thật vào cả Web lẫn Mobile App.
+
+| Mã Task | Tên Đầu Việc | Agent Phụ Trách | Trạng Thái | Mô Tả Nghiệp Vụ & Cách Thực Hiện Dễ Hiểu |
+| :--- | :--- | :--- | :--- | :--- |
+| `TASK-P22-01` | **UI Preview: Dựng khung giao diện Thống Kê Số Trận Khách Hàng (Web & Mobile) để duyệt trước** | `[@frontend]` `[@mobile]` | `[DONE]` | **Nghiệp vụ chi tiết:**<br>1. Thiết kế bố cục khu vực Thống kê trận đấu của khách hàng (KPI cards: Tổng số trận đã đá, Số trận tháng này, Tổng giờ ra sân / Sân hay đá nhất + Danh sách lịch sử các trận đã hoàn tất).<br>2. Dựng giao diện bản xem trước (UI Preview / Mock Layout) chuẩn hệ thống thiết kế UI 3.0 hiện tại trên cả Web và Mobile App để review layout trước khi ghép API thật. |
+| `TASK-P22-02` | **Backend: Xây dựng API Thống Kê Số Trận Khách Hàng Đã Đá (`/api/customers/:id/match-stats`)** | `[@backend]` | `[DONE]` | **Nghiệp vụ chi tiết:**<br>1. Viết endpoint `GET /api/customers/:id/match-stats` (hoặc lấy theo token khách hàng đang đăng nhập) truy vấn các đơn đặt sân thuộc khách hàng có trạng thái đã hoàn tất / đã check-in (`completed` / `checked_in`).<br>2. Trả về JSON chuẩn hóa gồm các chỉ số tổng hợp (`totalMatches`, `matchesThisMonth`, `totalHoursPlayed`, `favoritePitch`, `lastMatchAt`) kèm danh sách chi tiết các trận đã đá, hỗ trợ lọc theo khoảng thời gian (`month`, `year`, `all`).<br>3. Đảm bảo không ảnh hưởng hiệu năng và tuân thủ các index hiện có của bảng `bookings`. |
+| `TASK-P22-03` | **Web Frontend: Tích hợp API & Hoàn thiện trang/mục Thống Kê Trận Đấu Khách Hàng (`React.js`)** | `[@frontend]` | `[DONE]` | **Nghiệp vụ chi tiết:**<br>1. Kết nối component thống kê khách hàng trên Web với API `/api/customers/:id/match-stats`.<br>2. Bổ sung bộ lọc thời gian, trạng thái Loading skeleton, trạng thái trống khi khách chưa đá trận nào (kèm nút CTA *"Đặt sân ngay"*), và xử lý lỗi gọi API mượt mà. |
+| `TASK-P22-04` | **Mobile App Flutter: Tích hợp API & Đồng bộ màn hình Thống Kê Trận Đấu (`Flutter`)** | `[@mobile]` | `[DONE]` | **Nghiệp vụ chi tiết:**<br>1. Tích hợp gọi API thống kê số trận vào màn hình Tài khoản / Lịch sử trận đấu của khách hàng trên Flutter App.<br>2. Đồng bộ số liệu, biểu tượng, trạng thái Loading / Empty / Error và cơ chế làm mới dữ liệu khi `AppLifecycleState.resumed` khớp với Web Client. |
+
+

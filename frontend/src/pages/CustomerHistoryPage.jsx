@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import Navbar from '../components/Navbar';
 import VietQRModal from '../components/VietQRModal';
+import CustomerMatchStatsSection from '../components/CustomerMatchStatsSection';
 import axiosClient from '../api/axiosClient';
 import { useConfirm } from '../context/ConfirmContext';
 
@@ -346,6 +347,9 @@ function CustomerHistoryPage() {
             + Đặt Thêm Ca Mới &rarr;
           </button>
         </div>
+
+        {/* THỐNG KÊ SỐ TRẬN KHÁCH HÀNG ĐÃ ĐÁ (PHASE 22) */}
+        <CustomerMatchStatsSection customerId={customerInfo?.id || 'me'} />
 
         {/* THỐNG KÊ NHANH THỤY SĨ (1PX GRID MATRIX) */}
         <div style={{
