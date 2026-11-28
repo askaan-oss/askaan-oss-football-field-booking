@@ -18,7 +18,7 @@ class SocketService {
   void initSocket() {
     if (_socket != null && _socket!.connected) return;
 
-    final serverUrl = ApiConstants.hostUrl;
+    final serverUrl = ApiConstants.socketUrl;
     debugPrint('⚡ [FLUTTER SOCKET.IO] Đang kết nối tới: $serverUrl');
 
     _socket = IO.io(

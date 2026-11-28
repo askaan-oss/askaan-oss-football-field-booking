@@ -16,6 +16,7 @@ import 'staff_notice_screen.dart';
 import '../widgets/swiss_app_bar.dart';
 import '../widgets/swiss_button.dart';
 import '../widgets/swiss_badge.dart';
+import '../widgets/customer_match_stats_card.dart';
 
 class MainTabScreen extends StatefulWidget {
   const MainTabScreen({super.key});
@@ -456,6 +457,10 @@ class ProfileTab extends StatelessWidget {
                 ),
               ),
             ],
+
+            // Thống kê số trận khách hàng đã đá (Phase 22)
+            if (!isAdmin && user?.role == 'customer')
+              CustomerMatchStatsCard(customerId: user?.id),
 
             _buildProfileItem(Icons.phone_android, 'Số điện thoại', user?.phone ?? 'Chưa cập nhật'),
             _buildProfileItem(Icons.badge_outlined, 'Tên đăng nhập', user?.username ?? 'Chưa cập nhật'),

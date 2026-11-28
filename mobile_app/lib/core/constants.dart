@@ -10,22 +10,73 @@ class ApiConstants {
     return (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
   }
 
-  /// Nguồn duy nhất nối Backend: đọc trực tiếp API_BASE_URL từ assets/env/.env
+  static bool get _isPhysicalDevice {
+    final raw = dotenv.maybeGet('IS_PHYSICAL_DEVICE')?.trim().toLowerCase();
+    return raw == 'true' || raw == '1' || raw == 'yes';
+  }
+
+  static String _resolveHostForDevice(String rawUrl) {
+    final cleaned = rawUrl.replaceAll(RegExp(r'/+$'), '');
+    if (kIsWeb) return cleaned;
+
+    final uri = Uri.tryParse(cleaned);
+    if (uri == null) return cleaned;
+
+    final isLoopback = uri.host == 'localhost' || uri.host == '127.0.0.1';
+    final lanIp = dotenv.maybeGet('LAN_IP')?.trim();
+
+    if (_isPhysicalDevice) {
+      if ((isLoopback || uri.host == '10.0.2.2') &&
+          lanIp != null &&
+          lanIp.isNotEmpty) {
+        return uri.replace(host: lanIp).toString();
+      }
+      return cleaned;
+    }
+
+    // Máy ảo Android Emulator: tự động chuyển localhost / 127.0.0.1 -> 10.0.2.2
+    if (Platform.isAndroid && isLoopback) {
+      return uri.replace(host: '10.0.2.2').toString();
+    }
+
+    return cleaned;
+  }
+
+  /// Nguồn duy nhất nối Backend: đọc API_BASE_URL từ assets/env/.env và tự động map host theo thiết bị
   static String get baseUrl {
     final envUrl = dotenv.maybeGet('API_BASE_URL')?.trim();
     if (_isValidHttpUrl(envUrl)) {
-      return envUrl!.replaceAll(RegExp(r'/+$'), '');
+      return _resolveHostForDevice(envUrl!);
     }
-    // Fallback an toàn nếu quên điền API_BASE_URL trong assets/env/.env
+
+    final port = dotenv.maybeGet('BACKEND_PORT')?.trim();
+    final resolvedPort = (port != null && port.isNotEmpty) ? port : '5000';
+
+    if (!kIsWeb && _isPhysicalDevice) {
+      final lanIp = dotenv.maybeGet('LAN_IP')?.trim();
+      if (lanIp != null && lanIp.isNotEmpty) {
+        return 'http://$lanIp:$resolvedPort/api';
+      }
+    }
+
     if (!kIsWeb && Platform.isAndroid) {
-      return 'http://10.0.2.2:5000/api';
+      return 'http://10.0.2.2:$resolvedPort/api';
     }
-    return 'http://localhost:5000/api';
+    return 'http://localhost:$resolvedPort/api';
   }
 
-  /// Domain gốc cho WebSocket (Socket.io) và ảnh tĩnh (/uploads/...) — tự động cắt /api
+  /// Domain gốc cho ảnh tĩnh (/uploads/...) — tự động cắt /api
   static String get hostUrl {
     return baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+  }
+
+  /// URL kết nối WebSocket (Socket.io) — ưu tiên SOCKET_URL trong .env nếu có, tự động map 10.0.2.2
+  static String get socketUrl {
+    final envSocketUrl = dotenv.maybeGet('SOCKET_URL')?.trim();
+    if (_isValidHttpUrl(envSocketUrl)) {
+      return _resolveHostForDevice(envSocketUrl!);
+    }
+    return hostUrl;
   }
 
   /// Chuẩn hóa URL hình ảnh từ Backend
