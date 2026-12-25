@@ -260,7 +260,22 @@ function AdminDashboard() {
       const res = await axiosClient.put('/auth/membership-tiers', { tiers: membershipTiers });
       if (res.data?.success) {
         if (Array.isArray(res.data.data)) setMembershipTiers(res.data.data);
-        await showAlert({ title: 'Đã lưu cấu hình', message: res.data.message, type: 'success' });
+        // Tự động đồng bộ lại hạng toàn bộ khách hàng ngay sau khi lưu cấu hình mới
+        let syncNote = '';
+        try {
+          const syncRes = await axiosClient.post('/auth/membership-tiers/recalculate');
+          if (syncRes.data?.message) {
+            syncNote = `\n${syncRes.data.message}`;
+          }
+          await fetchCustomers();
+        } catch (syncErr) {
+          console.warn('Không thể tự đồng bộ hạng sau khi lưu:', syncErr);
+        }
+        await showAlert({
+          title: 'Đã lưu & đồng bộ hạng',
+          message: `${res.data.message}${syncNote}`,
+          type: 'success'
+        });
       }
     } catch (err) {
       await showAlert({
@@ -276,18 +291,24 @@ function AdminDashboard() {
   const handleRecalculateMemberships = async () => {
     const ok = await confirm({
       title: 'Đồng bộ hạng hội viên khách hàng',
-      message: 'Hệ thống sẽ tính lại tổng chi tiêu thực tế (tiền sân + dịch vụ) của toàn bộ khách hàng và cập nhật đúng bậc hội viên theo bảng cấu hình hạn mức mới nhất (gồm cả thăng hạng và điều chỉnh xuống bậc phù hợp). Tiếp tục?',
+      message: 'Hệ thống sẽ lưu cấu hình hạn mức đang nhập (nếu có thay đổi), tính lại tổng chi tiêu thực tế (tiền sân + dịch vụ) của toàn bộ khách hàng và cập nhật đúng bậc hội viên tương ứng. Tiếp tục?',
       type: 'info',
-      confirmText: 'Đồng bộ ngay'
+      confirmText: 'Lưu & Đồng bộ ngay'
     });
     if (!ok) return;
 
     try {
       setTiersRecalculating(true);
+      // Lưu trước cấu hình đang nhập trên form để tránh lệch với DB
+      const saveRes = await axiosClient.put('/auth/membership-tiers', { tiers: membershipTiers });
+      if (saveRes.data?.success && Array.isArray(saveRes.data.data)) {
+        setMembershipTiers(saveRes.data.data);
+      }
+
       const res = await axiosClient.post('/auth/membership-tiers/recalculate');
       if (res.data?.success) {
         await showAlert({ title: 'Hoàn tất đồng bộ', message: res.data.message, type: 'success' });
-        fetchCustomers();
+        await fetchCustomers();
       }
     } catch (err) {
       await showAlert({
