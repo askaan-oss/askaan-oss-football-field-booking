@@ -28,7 +28,7 @@ async function getTiersOrdered(connection = pool) {
 /**
  * Tính tổng chi tiêu thực tế (Tiền thuê sân + Tiền dịch vụ đi kèm)
  * của khách hàng trong khoảng thời gian [fromDate, toDate].
- * Chỉ tính các đơn hợp lệ (không bị hủy, đã check-in / hoàn thành hoặc đã thanh toán 100%).
+ * Chỉ tính các đơn hợp lệ (không bị hủy và đã được xác nhận thanh toán đủ payment_status = 'paid').
  */
 async function getCustomerSpentInWindow(customerId, fromDate = null, toDate = null, connection = pool) {
   let query = `
@@ -38,7 +38,7 @@ async function getCustomerSpentInWindow(customerId, fromDate = null, toDate = nu
     FROM bookings b
     WHERE b.customer_id = ?
       AND b.status != 'cancelled'
-      AND (b.status IN ('checked_in', 'completed') OR b.payment_status = 'paid')
+      AND b.payment_status = 'paid'
   `;
   const params = [customerId];
 
@@ -289,7 +289,7 @@ async function recalculateAllMemberships() {
        FROM bookings b
        WHERE b.customer_id = ?
          AND b.status != 'cancelled'
-         AND (b.status IN ('checked_in', 'completed') OR b.payment_status = 'paid')
+         AND b.payment_status = 'paid'
          AND b.booking_date >= ?`,
       [c.id, windowStartStr]
     );

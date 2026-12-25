@@ -862,12 +862,12 @@ async function getAllCustomers(req, res) {
         c.created_at,
         COUNT(DISTINCT b.id) AS booking_count,
         COUNT(DISTINCT CASE WHEN b.status IN ('checked_in', 'completed') THEN b.id END) AS completed_matches,
-        COALESCE(SUM(CASE WHEN b.status != 'cancelled' THEN (
+        COALESCE(SUM(CASE WHEN b.status != 'cancelled' AND b.payment_status = 'paid' THEN (
           b.total_price + COALESCE((SELECT SUM(bs.quantity * bs.unit_price) FROM booking_services bs WHERE bs.booking_id = b.id), 0)
         ) ELSE 0 END), 0) AS total_spent,
         COALESCE(SUM(CASE
           WHEN b.status != 'cancelled'
-            AND (b.status IN ('checked_in', 'completed') OR b.payment_status = 'paid')
+            AND b.payment_status = 'paid'
             AND (c.tier_started_at IS NULL OR b.created_at >= c.tier_started_at)
           THEN (
             b.total_price + COALESCE((SELECT SUM(bs.quantity * bs.unit_price) FROM booking_services bs WHERE bs.booking_id = b.id), 0)
