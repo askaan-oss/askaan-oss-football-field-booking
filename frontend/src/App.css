@@ -947,9 +947,9 @@
     min-height: 40px;
   }
 
-  .modal-content,
-  .modal-content-wide,
-  .modal-content-compact {
+  .modal-box,
+  .modal-box--wide,
+  .modal-box--compact {
     width: 96vw !important;
     max-width: 96vw !important;
     padding: 16px !important;

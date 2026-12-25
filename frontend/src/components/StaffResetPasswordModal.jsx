@@ -73,11 +73,11 @@ function StaffResetPasswordModal({ isOpen, onClose, initialCustomer = null }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={onClose}>
       <div
-        className="modal-content modal-content-compact"
+        className="modal-box modal-box--compact"
         onClick={(e) => e.stopPropagation()}
-        style={{ borderTop: '4px solid #059669' }}
+        style={{ backgroundColor: '#FFFFFF', borderTop: '4px solid #059669' }}
       >
         <div className="modal-header">
           <div>
