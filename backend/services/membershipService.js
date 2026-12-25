@@ -252,17 +252,86 @@ async function checkAllExpiredMemberships() {
 }
 
 /**
- * Admin bấm nút đồng bộ toàn bộ khách hàng theo quy tắc chi tiêu & hạn mức hiện tại.
+ * Admin bấm nút đồng bộ toàn bộ khách hàng theo bảng cấu hình min_spend & duration_days mới nhất.
+ * Tính tổng chi tiêu thực tế (tiền sân + dịch vụ) trong chu kỳ duration_days gần nhất (tính theo booking_date)
+ * và gán lại đúng bậc hội viên tương ứng (hỗ trợ cả thăng hạng lẫn điều chỉnh xuống đúng bậc).
  */
 async function recalculateAllMemberships() {
-  const [customers] = await pool.query('SELECT id FROM customers');
+  const tiers = await getTiersOrdered();
+  if (tiers.length === 0) {
+    return { total_checked: 0, changed_count: 0 };
+  }
+
+  const tierMap = new Map(tiers.map(t => [t.tier_key, t]));
+  const maxDurationDays = Math.max(
+    90,
+    ...tiers.map(t => Number(t.duration_days || 0))
+  );
+
+  const [customers] = await pool.query(
+    "SELECT id, COALESCE(membership_tier, 'standard') AS membership_tier, tier_started_at, tier_expires_at FROM customers"
+  );
+
+  const now = new Date();
+  const windowStartDate = new Date(now.getTime() - maxDurationDays * 24 * 60 * 60 * 1000);
+  const yyyy = windowStartDate.getFullYear();
+  const mm = String(windowStartDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(windowStartDate.getDate()).padStart(2, '0');
+  const windowStartStr = `${yyyy}-${mm}-${dd}`;
+
   let changedCount = 0;
+
   for (const c of customers) {
-    const result = await evaluateCustomerMembership(c.id, { emitSocket: true });
-    if (result && result.tier_changed) {
+    const [spendRows] = await pool.query(
+      `SELECT COALESCE(SUM(
+        b.total_price + COALESCE((SELECT SUM(bs.quantity * bs.unit_price) FROM booking_services bs WHERE bs.booking_id = b.id), 0)
+      ), 0) AS total_spent
+       FROM bookings b
+       WHERE b.customer_id = ?
+         AND b.status != 'cancelled'
+         AND (b.status IN ('checked_in', 'completed') OR b.payment_status = 'paid')
+         AND b.booking_date >= ?`,
+      [c.id, windowStartStr]
+    );
+
+    const totalSpent = Number(spendRows[0]?.total_spent || 0);
+
+    // Xác định đúng bậc cao nhất mà khách đạt được theo cấu hình min_spend hiện tại
+    let targetKey = 'standard';
+    for (let i = TIER_ORDER.length - 1; i >= 1; i--) {
+      const candidate = tierMap.get(TIER_ORDER[i]);
+      if (candidate && candidate.min_spend > 0 && totalSpent >= candidate.min_spend) {
+        targetKey = candidate.tier_key;
+        break;
+      }
+    }
+
+    const currentKey = tierMap.has(c.membership_tier) ? c.membership_tier : 'standard';
+    if (targetKey !== currentKey) {
+      let newStart = null;
+      let newExpire = null;
+      if (targetKey !== 'standard') {
+        const targetTier = tierMap.get(targetKey);
+        newStart = now;
+        newExpire = addDays(now, targetTier.duration_days || 90);
+      }
+
+      await pool.query(
+        'UPDATE customers SET membership_tier = ?, tier_started_at = ?, tier_expires_at = ? WHERE id = ?',
+        [targetKey, newStart, newExpire, c.id]
+      );
+
+      broadcastCustomerMembershipUpdated({
+        customer_id: Number(c.id),
+        membership_tier: targetKey,
+        tier_started_at: newStart ? newStart.toISOString() : null,
+        tier_expires_at: newExpire ? newExpire.toISOString() : null
+      });
+
       changedCount++;
     }
   }
+
   return { total_checked: customers.length, changed_count: changedCount };
 }
 

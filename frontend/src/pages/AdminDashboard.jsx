@@ -275,8 +275,8 @@ function AdminDashboard() {
 
   const handleRecalculateMemberships = async () => {
     const ok = await confirm({
-      title: 'Đồng bộ thăng hạng khách hàng',
-      message: 'Hệ thống sẽ quét số trận đã đá của toàn bộ khách hàng và tự động thăng hạng cho những khách đạt mốc mới (không hạ hạng của khách đã được Admin gán ưu tiên). Tiếp tục?',
+      title: 'Đồng bộ hạng hội viên khách hàng',
+      message: 'Hệ thống sẽ tính lại tổng chi tiêu thực tế (tiền sân + dịch vụ) của toàn bộ khách hàng và cập nhật đúng bậc hội viên theo bảng cấu hình hạn mức mới nhất (gồm cả thăng hạng và điều chỉnh xuống bậc phù hợp). Tiếp tục?',
       type: 'info',
       confirmText: 'Đồng bộ ngay'
     });
