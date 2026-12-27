@@ -533,9 +533,16 @@
 }
 
 .slot-state-confirmed {
-  background-color: #ECFDF5;
-  border: 1px solid #059669;
-  color: #047857;
+  background-color: #EFF6FF;
+  border: 1px solid #3B82F6;
+  color: #1D4ED8;
+  font-weight: 700;
+}
+
+.slot-state-completed {
+  background-color: #F1F5F9;
+  border: 1px solid #64748B;
+  color: #334155;
   font-weight: 700;
 }
 

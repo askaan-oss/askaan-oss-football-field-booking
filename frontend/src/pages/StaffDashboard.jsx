@@ -1632,12 +1632,13 @@ function StaffDashboard() {
                               stateClass = 'slot-state-checkedin';
                               stateTitle = 'ĐANG ĐÁ';
                             } else if (currentSlot.booking_status === 'completed') {
-                              stateClass = 'slot-state-confirmed';
+                              stateClass = 'slot-state-completed';
                               stateTitle = 'HOÀN TẤT';
                             }
 
                             const isPaid = currentSlot.payment_status === 'paid';
                             const isDeposited = currentSlot.payment_status === 'deposited';
+                            const isCheckedIn = currentSlot.booking_status === 'checked_in';
 
                             return (
                               <td key={pitch.pitch_id}>
@@ -1650,8 +1651,7 @@ function StaffDashboard() {
                                     flexDirection: 'column',
                                     justifyContent: 'space-between',
                                     boxSizing: 'border-box',
-                                    border: isPaid ? '2px solid #059669' : undefined,
-                                    backgroundColor: isPaid ? '#f0fdf4' : undefined
+                                    border: isPaid ? (isCheckedIn ? '2px solid #34d399' : '2px solid #059669') : undefined
                                   }}
                                   onClick={() => handleOpenActionModal(currentSlot.booking_id)}
                                   title={`Đơn #${currentSlot.booking_id} | ${stateTitle} | ${isPaid ? 'ĐÃ THANH TOÁN (PAID)' : isDeposited ? 'ĐÃ CỌC' : 'CHƯA THU TIỀN'}`}
