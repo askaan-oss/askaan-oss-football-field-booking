@@ -22,6 +22,7 @@ const SOCKET_URL = getSocketUrl();
 export function SocketProvider({ children }) {
   const [isConnected, setIsConnected] = useState(false);
   const socketRef = useRef(null);
+  const pendingHoldRef = useRef(null);
 
   useEffect(() => {
     // Khởi tạo kết nối Socket.io Client
@@ -37,6 +38,11 @@ export function SocketProvider({ children }) {
     socket.on('connect', () => {
       console.log('⚡ [SOCKET.IO] Đã kết nối WebSocket tới Server:', socket.id);
       setIsConnected(true);
+      if (pendingHoldRef.current) {
+        const pending = pendingHoldRef.current;
+        pendingHoldRef.current = null;
+        socket.emit('hold_slot', pending);
+      }
     });
 
     socket.on('disconnect', (reason) => {
@@ -74,12 +80,16 @@ export function SocketProvider({ children }) {
   // Tạm giữ slot (Vàng - 5 phút TTL)
   const holdSlot = (data) => {
     if (socketRef.current && socketRef.current.connected) {
+      pendingHoldRef.current = null;
       socketRef.current.emit('hold_slot', data);
+    } else {
+      pendingHoldRef.current = data;
     }
   };
 
   // Hủy giữ slot (Nhả về Xanh)
   const releaseSlot = (data) => {
+    pendingHoldRef.current = null;
     if (socketRef.current && socketRef.current.connected) {
       socketRef.current.emit('release_slot', data);
     }

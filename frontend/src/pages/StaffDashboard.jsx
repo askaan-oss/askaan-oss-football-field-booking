@@ -196,6 +196,7 @@ function StaffDashboard() {
     };
 
     const handleSlotLocked = (data) => {
+      if (data?.date && data.date !== selectedDate) return;
       console.log('📡 [DESK REAL-TIME] Slot đang có người giữ chỗ:', data);
       setMatrixData(prev => prev.map(pitch => {
         if (pitch.pitch_id !== Number(data.pitch_id)) return pitch;
@@ -204,7 +205,7 @@ function StaffDashboard() {
           slots: pitch.slots.map(s => {
             // Bao phủ toàn bộ các slot 30 phút trong khoảng thời lượng [data.start_time, data.end_time]
             if (s.start_time < data.end_time && s.end_time > data.start_time) {
-              return { ...s, is_locked: true, hold_until: data.hold_until };
+              return { ...s, is_locked: true, is_available: false, hold_until: data.hold_until };
             }
             return s;
           })
@@ -213,6 +214,7 @@ function StaffDashboard() {
     };
 
     const handleSlotUnlocked = (data) => {
+      if (data?.date && data.date !== selectedDate) return;
       console.log('📡 [DESK REAL-TIME] Slot đã nhả giữ chỗ:', data);
       setMatrixData(prev => prev.map(pitch => {
         if (pitch.pitch_id !== Number(data.pitch_id)) return pitch;
@@ -220,12 +222,27 @@ function StaffDashboard() {
           ...pitch,
           slots: pitch.slots.map(s => {
             if (s.start_time < data.end_time && s.end_time > data.start_time) {
-              return { ...s, is_locked: false, hold_until: null };
+              return {
+                ...s,
+                is_locked: false,
+                hold_until: null,
+                is_available: !s.is_booked && !s.is_past && !s.is_maintenance
+              };
             }
             return s;
           })
         };
       }));
+    };
+
+    const handleHoldFailed = (data) => {
+      setDeskModal(prev => (prev.isOpen ? { ...prev, isOpen: false } : prev));
+      fetchAvailability();
+      showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: data?.message || 'Khung giờ này đang có khách giữ chỗ online, vui lòng chọn khung giờ khác!',
+        type: 'warning'
+      });
     };
 
     on('booking_created', handleBookingCreated);
@@ -234,6 +251,7 @@ function StaffDashboard() {
     on('pitch_status_changed', handlePitchStatusChanged);
     on('slot_locked', handleSlotLocked);
     on('slot_unlocked', handleSlotUnlocked);
+    on('hold_failed', handleHoldFailed);
 
     return () => {
       leaveDate(selectedDate);
@@ -243,6 +261,7 @@ function StaffDashboard() {
       off('pitch_status_changed', handlePitchStatusChanged);
       off('slot_locked', handleSlotLocked);
       off('slot_unlocked', handleSlotUnlocked);
+      off('hold_failed', handleHoldFailed);
     };
   }, [selectedDate, isConnected]);
 
@@ -572,6 +591,17 @@ function StaffDashboard() {
 
     const cleanStart = formatTimeWithSeconds(initialTime);
     const start5 = cleanStart.substring(0, 5);
+    const pitchObj = matrixData.find(p => Number(p.pitch_id) === Number(pitch.pitch_id));
+    const initEndSec = formatTimeWithSeconds(calculateEndTime(start5, 60));
+    const hasInitConflict = pitchObj?.slots?.some(s => (s.start_time < initEndSec && s.end_time > cleanStart) && (s.is_booked || s.is_locked));
+    if (hasInitConflict) {
+      await showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: `Khung giờ ${start5} - ${calculateEndTime(start5, 60)} đang có khách giữ chỗ hoặc đã kín. Vui lòng chọn khung giờ khác!`,
+        type: 'warning'
+      });
+      return;
+    }
     const initialEndTime = calculateEndTime(start5, 60);
 
     setDeskModal({
@@ -593,8 +623,32 @@ function StaffDashboard() {
     });
   };
 
+  const hasDeskLockedConflict = (pitchId, start5, durationMin, ownStart5, ownDur) => {
+    const pitchObj = matrixData.find(p => Number(p.pitch_id) === Number(pitchId));
+    if (!pitchObj || !Array.isArray(pitchObj.slots)) return false;
+    const tStart = formatTimeWithSeconds(start5);
+    const tEnd = formatTimeWithSeconds(calculateEndTime(start5, durationMin));
+    const oStart = ownStart5 ? formatTimeWithSeconds(ownStart5) : null;
+    const oEnd = ownStart5 ? formatTimeWithSeconds(calculateEndTime(ownStart5, ownDur)) : null;
+    return pitchObj.slots.some(s => {
+      if (!(s.start_time < tEnd && s.end_time > tStart)) return false;
+      if (s.is_booked) return true;
+      if (!s.is_locked) return false;
+      const isOwn = oStart && oEnd && s.start_time >= oStart && s.end_time <= oEnd;
+      return !isOwn;
+    });
+  };
+
   const handleDeskDurationChange = (newDur) => {
     const dur = Number(newDur);
+    if (deskModal.isOpen && deskModal.pitchId && hasDeskLockedConflict(deskModal.pitchId, deskModal.startTime, dur, deskModal.startTime, deskModal.duration)) {
+      showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: `Không thể chọn thời lượng ${dur} phút vì khung giờ kế tiếp đang có người giữ chỗ hoặc đã kín!`,
+        type: 'warning'
+      });
+      return;
+    }
     setDeskModal(prev => {
       const oldDur = prev.duration;
       const updated = { ...prev, duration: dur };
@@ -633,6 +687,14 @@ function StaffDashboard() {
   };
 
   const handleDeskStartTimeChange = (newStart) => {
+    if (deskModal.isOpen && deskModal.pitchId && hasDeskLockedConflict(deskModal.pitchId, newStart, deskModal.duration, deskModal.startTime, deskModal.duration)) {
+      showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: `Khung giờ ${newStart} - ${calculateEndTime(newStart, deskModal.duration)} đang có người giữ chỗ hoặc đã kín!`,
+        type: 'warning'
+      });
+      return;
+    }
     setDeskModal(prev => {
       const updated = { ...prev, startTime: newStart };
       if (prev.isOpen && prev.pitchId) {

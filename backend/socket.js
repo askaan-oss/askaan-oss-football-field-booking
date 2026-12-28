@@ -129,20 +129,24 @@ function initSocket(httpServer) {
       }
 
       // 1.1 Nếu socket này đang giữ chính slot này nhưng người dùng giảm thời lượng
-      // (Ví dụ từ 90p/120p xuống 60p): Phát sóng nhả khóa (slot_unlocked) cho phần giờ dôi dư
+      // (Ví dụ từ 90p/120p xuống 60p): Phát sóng nhả khóa (slot_unlocked) cho phần giờ dôi dư (kể cả sân liên kết)
       const existingHeld = heldSlots.get(key);
       if (existingHeld && existingHeld.socket_id === socket.id) {
         if (existingHeld.end_time > normEnd) {
           const room = `pitch_channel_${data.date}`;
-          io.to(room).emit('slot_unlocked', {
-            pitch_id: Number(data.pitch_id),
-            date: data.date,
-            booking_date: data.date,
-            start_time: normEnd,
-            end_time: existingHeld.end_time,
-            reason: 'duration_reduced'
-          });
-          console.log(`🔓 [SLOT UNLOCKED - REDUCED] Nhả ô giờ dôi dư do giảm thời lượng: Sân #${data.pitch_id} (${normEnd} - ${existingHeld.end_time}) ngày ${data.date}`);
+          for (const pid of conflictIds) {
+            io.to(room).emit('slot_unlocked', {
+              pitch_id: pid,
+              source_pitch_id: Number(data.pitch_id),
+              date: data.date,
+              booking_date: data.date,
+              start_time: normEnd,
+              end_time: existingHeld.end_time,
+              holder_socket_id: socket.id,
+              reason: 'duration_reduced'
+            });
+          }
+          console.log(`🔓 [SLOT UNLOCKED - REDUCED] Nhả ô giờ dôi dư do giảm thời lượng: Sân #${data.pitch_id} (liên kết: [${conflictIds.join(',')}]) (${normEnd} - ${existingHeld.end_time}) ngày ${data.date}`);
         }
       }
 
@@ -177,7 +181,8 @@ function initSocket(httpServer) {
           booking_date: data.date,
           start_time: normStart,
           end_time: normEnd,
-          hold_until: holdUntil
+          hold_until: holdUntil,
+          holder_socket_id: socket.id
         });
       }
       console.log(`🔒 [SLOT LOCKED] Sân #${data.pitch_id} (liên kết: [${conflictIds.join(',')}]) (${normStart} - ${normEnd}) ngày ${data.date} giữ bởi ${socket.id}`);

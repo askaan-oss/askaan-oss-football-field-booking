@@ -10,13 +10,20 @@ class SocketService {
   IO.Socket? _socket;
   bool _isConnected = false;
   String? _currentSubscribedDate;
+  Map<String, dynamic>? _pendingHold;
 
   bool get isConnected => _isConnected;
   String? get currentSubscribedDate => _currentSubscribedDate;
+  String? get socketId => _socket?.id;
 
   /// Khởi tạo kết nối Socket.io tới máy chủ Backend
   void initSocket() {
-    if (_socket != null && _socket!.connected) return;
+    if (_socket != null) {
+      if (!_socket!.connected) {
+        _socket!.connect();
+      }
+      return;
+    }
 
     final serverUrl = ApiConstants.hostUrl;
     debugPrint('⚡ [FLUTTER SOCKET.IO] Đang kết nối tới: $serverUrl');
@@ -24,7 +31,7 @@ class SocketService {
     _socket = IO.io(
       serverUrl,
       IO.OptionBuilder()
-          .setTransports(['websocket'])
+          .setTransports(['websocket', 'polling'])
           .enableAutoConnect()
           .enableReconnection()
           .setReconnectionAttempts(10)
@@ -38,6 +45,11 @@ class SocketService {
       // Phục hồi lại phòng subscription nếu trước đó đã có ngày
       if (_currentSubscribedDate != null) {
         subscribeDate(_currentSubscribedDate!);
+      }
+      if (_pendingHold != null) {
+        final pending = _pendingHold!;
+        _pendingHold = null;
+        _socket!.emit('hold_slot', pending);
       }
     });
 
@@ -84,12 +96,17 @@ class SocketService {
   /// Tạm giữ slot (Vàng - 5 phút TTL)
   void holdSlot(Map<String, dynamic> data) {
     if (_socket != null && _socket!.connected) {
+      _pendingHold = null;
       _socket!.emit('hold_slot', data);
+    } else {
+      _pendingHold = data;
+      reconnectIfNeeded();
     }
   }
 
   /// Hủy giữ slot (Nhả về Xanh)
   void releaseSlot(Map<String, dynamic> data) {
+    _pendingHold = null;
     if (_socket != null && _socket!.connected) {
       _socket!.emit('release_slot', data);
     }
@@ -101,8 +118,12 @@ class SocketService {
   }
 
   /// Hủy lắng nghe sự kiện
-  void off(String event) {
-    _socket?.off(event);
+  void off(String event, [Function(dynamic data)? handler]) {
+    if (handler != null) {
+      _socket?.off(event, handler);
+    } else {
+      _socket?.off(event);
+    }
   }
 
   /// Ngắt kết nối socket khi đăng xuất hoặc đóng app
@@ -112,5 +133,6 @@ class SocketService {
     _socket = null;
     _isConnected = false;
     _currentSubscribedDate = null;
+    _pendingHold = null;
   }
 }

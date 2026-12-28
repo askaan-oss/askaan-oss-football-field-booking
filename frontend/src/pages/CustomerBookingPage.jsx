@@ -169,6 +169,7 @@ function CustomerBookingPage() {
     };
 
     const handleSlotLocked = (data) => {
+      if (data?.date && data.date !== selectedDate) return;
       console.log('📡 [REAL-TIME] Slot đang có người giữ chỗ:', data);
       setMatrixData(prev => prev.map(pitch => {
         if (pitch.pitch_id !== Number(data.pitch_id)) return pitch;
@@ -176,7 +177,7 @@ function CustomerBookingPage() {
           ...pitch,
           slots: pitch.slots.map(s => {
             if (s.start_time < data.end_time && s.end_time > data.start_time) {
-              return { ...s, is_locked: true, hold_until: data.hold_until };
+              return { ...s, is_locked: true, is_available: false, hold_until: data.hold_until };
             }
             return s;
           })
@@ -185,6 +186,7 @@ function CustomerBookingPage() {
     };
 
     const handleSlotUnlocked = (data) => {
+      if (data?.date && data.date !== selectedDate) return;
       console.log('📡 [REAL-TIME] Slot đã được nhả giữ chỗ:', data);
       setMatrixData(prev => prev.map(pitch => {
         if (pitch.pitch_id !== Number(data.pitch_id)) return pitch;
@@ -192,7 +194,12 @@ function CustomerBookingPage() {
           ...pitch,
           slots: pitch.slots.map(s => {
             if (s.start_time < data.end_time && s.end_time > data.start_time) {
-              return { ...s, is_locked: false, hold_until: null };
+              return {
+                ...s,
+                is_locked: false,
+                hold_until: null,
+                is_available: !s.is_booked && !s.is_past && !s.is_maintenance
+              };
             }
             return s;
           })
@@ -200,11 +207,22 @@ function CustomerBookingPage() {
       }));
     };
 
+    const handleHoldFailed = (data) => {
+      setBookingModal(prev => (prev.isOpen ? { ...prev, isOpen: false } : prev));
+      fetchAvailability();
+      showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: data?.message || 'Khung giờ này đang có khách hàng khác giữ chỗ, vui lòng chọn khung giờ khác!',
+        type: 'warning'
+      });
+    };
+
     on('booking_created', handleBookingCreated);
     on('booking_cancelled', handleBookingCancelled);
     on('pitch_status_changed', handlePitchStatusChanged);
     on('slot_locked', handleSlotLocked);
     on('slot_unlocked', handleSlotUnlocked);
+    on('hold_failed', handleHoldFailed);
 
     return () => {
       leaveDate(selectedDate);
@@ -213,6 +231,7 @@ function CustomerBookingPage() {
       off('pitch_status_changed', handlePitchStatusChanged);
       off('slot_locked', handleSlotLocked);
       off('slot_unlocked', handleSlotUnlocked);
+      off('hold_failed', handleHoldFailed);
     };
   }, [selectedDate, isConnected]);
 
@@ -324,6 +343,23 @@ function CustomerBookingPage() {
     return `${h}:${m}:00`;
   };
 
+  const hasLockedConflict = (pitchId, start5, durationMin, currentOwnStart = null, currentOwnDur = 0) => {
+    const pitchObj = matrixData.find(p => Number(p.pitch_id) === Number(pitchId));
+    if (!pitchObj || !Array.isArray(pitchObj.slots)) return false;
+    const targetStart = formatTimeWithSeconds(start5);
+    const targetEnd = formatTimeWithSeconds(calculateEndTime(start5, durationMin));
+    const ownStart = currentOwnStart ? formatTimeWithSeconds(currentOwnStart) : null;
+    const ownEnd = currentOwnStart ? formatTimeWithSeconds(calculateEndTime(currentOwnStart, currentOwnDur)) : null;
+
+    return pitchObj.slots.some(s => {
+      if (!(s.start_time < targetEnd && s.end_time > targetStart)) return false;
+      if (s.is_booked) return true;
+      if (!s.is_locked) return false;
+      const isOwnSlot = ownStart && ownEnd && s.start_time >= ownStart && s.end_time <= ownEnd;
+      return !isOwnSlot;
+    });
+  };
+
   const handleOpenBookingModal = async (pitch, startSlotTime = '18:00') => {
     if (pitch.pitch_status === 'maintenance') {
       await showAlert({
@@ -361,6 +397,14 @@ function CustomerBookingPage() {
 
     const cleanStart = formatTimeWithSeconds(initialTime);
     const start5 = cleanStart.substring(0, 5);
+    if (hasLockedConflict(pitch.pitch_id, start5, 60)) {
+      await showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: `Khung giờ ${start5} - ${calculateEndTime(start5, 60)} đang có khách khác giữ chỗ hoặc đã kín. Vui lòng chọn khung giờ khác!`,
+        type: 'warning'
+      });
+      return;
+    }
     const initialEndTime = calculateEndTime(start5, 60);
 
     setSelectedServices({});
@@ -384,6 +428,14 @@ function CustomerBookingPage() {
 
   const handleDurationChange = (newDur) => {
     const dur = Number(newDur);
+    if (bookingModal.isOpen && bookingModal.pitchId && hasLockedConflict(bookingModal.pitchId, bookingModal.startTime, dur, bookingModal.startTime, bookingModal.duration)) {
+      showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: `Không thể chọn thời lượng ${dur} phút vì khung giờ kế tiếp đang có người khác giữ chỗ hoặc đã được đặt!`,
+        type: 'warning'
+      });
+      return;
+    }
     setBookingModal(prev => {
       const oldDur = prev.duration;
       const updated = { ...prev, duration: dur };
@@ -421,6 +473,14 @@ function CustomerBookingPage() {
   };
 
   const handleStartTimeChange = (newStart) => {
+    if (bookingModal.isOpen && bookingModal.pitchId && hasLockedConflict(bookingModal.pitchId, newStart, bookingModal.duration, bookingModal.startTime, bookingModal.duration)) {
+      showAlert({
+        title: 'Khung giờ đang có người giữ chỗ',
+        message: `Khung giờ ${newStart} - ${calculateEndTime(newStart, bookingModal.duration)} đang có người khác giữ chỗ hoặc đã kín!`,
+        type: 'warning'
+      });
+      return;
+    }
     setBookingModal(prev => {
       const updated = { ...prev, startTime: newStart };
       if (prev.isOpen && prev.pitchId) {
